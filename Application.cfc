@@ -1,5 +1,5 @@
 component extends="framework.one" {
-    this.name = "Ledger_access_v1_" & hash(getDirectoryFromPath(getCurrentTemplatePath()));
+    this.name = "Ledger_bas_v4_" & hash(getDirectoryFromPath(getCurrentTemplatePath()));
     this.sessionManagement = true;
     this.sessionTimeout = createTimeSpan(0,0,30,0);
     this.applicationTimeout = createTimeSpan(2,0,0,0);
@@ -10,6 +10,7 @@ component extends="framework.one" {
 
     function setupApplication() {
         application.ledger = new model.Ledger(datasource="basDSN");
+        application.periods = new model.Period();
         application.loginAttempts = {};
     }
     function setupRequest() {
@@ -37,11 +38,11 @@ component extends="framework.one" {
         structDelete(session,"notice");
         rc.section = listFirst(rc.action,".");
         if (rc.action=="auth.register") fail(404,"Public registration is not available. Contact your Super Admin for an account.");
-        if (listFindNoCase("auth.logout,transactions.save,transactions.delete,users.create,profile.password",rc.action) && cgi.request_method != "POST") fail(405,"This action requires a form submission.");
+        if (listFindNoCase("auth.logout,transactions.save,transactions.delete,users.create,profile.password,categories.save,categories.delete",rc.action) && cgi.request_method != "POST") fail(405,"This action requires a form submission.");
         if (cgi.request_method == "POST" && (!structKeyExists(form,"csrf") || !isSimpleValue(form.csrf) || compare(form.csrf,session.csrf) != 0)) fail(403,"Your form expired. Reload the page and try again.");
         if (!listFindNoCase("auth.login",rc.action) && !structKeyExists(rc.user,"id")) redirect("auth.login");
         if (structKeyExists(rc.user,"id") && listFindNoCase("auth.login",rc.action)) redirect("main.default");
-        if (rc.section=="users" && rc.user.role!="super_admin") fail(403,"Only the Super Admin can manage users.");
+        if (listFindNoCase("users,categories",rc.section) && rc.user.role!="super_admin") fail(403,"Only the Super Admin can manage users and categories.");
     }
     function fail(required numeric status, required string message) {
         cfsetting(showdebugoutput=false);
@@ -53,8 +54,8 @@ component extends="framework.one" {
     function onError(exception,event) {
         var problem=arguments.exception;
         for (var depth=0;depth<10;depth++) {
-            if (structKeyExists(problem,"type") && findNoCase("Tracker.Forbidden",problem.type)) fail(403,"Only the Super Admin can manage users.");
-            if (structKeyExists(problem,"type") && findNoCase("Tracker.NotFound",problem.type)) fail(404,"That transaction was not found.");
+            if (structKeyExists(problem,"type") && findNoCase("Tracker.Forbidden",problem.type)) fail(403,"Only the Super Admin can manage users and categories.");
+            if (structKeyExists(problem,"type") && findNoCase("Tracker.NotFound",problem.type)) fail(404,"The requested record was not found.");
             if (!structKeyExists(problem,"cause")) break;
             problem=problem.cause;
         }
