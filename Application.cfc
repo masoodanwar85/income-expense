@@ -1,16 +1,19 @@
 component extends="framework.one" {
-    this.name = "Ledger_bas_v4_" & hash(getDirectoryFromPath(getCurrentTemplatePath()));
+    this.name = "Ledger_personal_finance_v2_" & hash(getDirectoryFromPath(getCurrentTemplatePath()));
     this.sessionManagement = true;
     this.sessionTimeout = createTimeSpan(0,0,30,0);
     this.applicationTimeout = createTimeSpan(2,0,0,0);
     this.setClientCookies = true;
     this.sessionCookie = {httpOnly=true, sameSite="Lax", secure=(cgi.https == "on")};
     this.mappings["/framework"] = getDirectoryFromPath(getCurrentTemplatePath()) & "framework";
-    variables.framework = {defaultSection="main", defaultItem="default", trace=false, reload="__disabledReload", password=createUUID(), diLocations="model"};
+    variables.framework = {defaultSection="workspace", defaultItem="default", trace=false, reload="__disabledReload", password=createUUID(), diLocations="model"};
 
     function setupApplication() {
         application.ledger = new model.Ledger(datasource="basDSN");
         application.periods = new model.Period();
+        application.workspace = new model.Workspace(datasource="basDSN");
+        application.primary = new model.PrimaryIncome(datasource="basDSN");
+        application.superannuation = new model.Superannuation(datasource="basDSN");
         application.loginAttempts = {};
     }
     function setupRequest() {
@@ -33,16 +36,17 @@ component extends="framework.one" {
             rc.user=freshUser;
             session.user=duplicate(freshUser);
         }
+        if(structKeyExists(rc.user,"id"))rc.workspace=application.workspace.preferences(rc.user.id);
         rc.error = "";
         rc.notice = structKeyExists(session,"notice") ? session.notice : "";
         structDelete(session,"notice");
         rc.section = listFirst(rc.action,".");
         if (rc.action=="auth.register") fail(404,"Public registration is not available. Contact your Super Admin for an account.");
-        if (listFindNoCase("auth.logout,transactions.save,transactions.delete,users.create,profile.password,categories.save,categories.delete",rc.action) && cgi.request_method != "POST") fail(405,"This action requires a form submission.");
+        if (listFindNoCase("auth.logout,transactions.save,transactions.delete,users.create,profile.password,categories.save,categories.delete,workspace.save,primary.save,primary.delete,superannuation.saveAccount,superannuation.deleteAccount,superannuation.saveSnapshot,superannuation.deleteSnapshot,superannuation.saveMovement,superannuation.deleteMovement,funds.save,funds.delete",rc.action) && cgi.request_method != "POST") fail(405,"This action requires a form submission.");
         if (cgi.request_method == "POST" && (!structKeyExists(form,"csrf") || !isSimpleValue(form.csrf) || compare(form.csrf,session.csrf) != 0)) fail(403,"Your form expired. Reload the page and try again.");
         if (!listFindNoCase("auth.login",rc.action) && !structKeyExists(rc.user,"id")) redirect("auth.login");
-        if (structKeyExists(rc.user,"id") && listFindNoCase("auth.login",rc.action)) redirect("main.default");
-        if (listFindNoCase("users,categories",rc.section) && rc.user.role!="super_admin") fail(403,"Only the Super Admin can manage users and categories.");
+        if (structKeyExists(rc.user,"id") && listFindNoCase("auth.login",rc.action)) redirect("workspace.default");
+        if (listFindNoCase("users,categories,funds",rc.section) && rc.user.role!="super_admin") fail(403,"Only the Super Admin can manage shared catalogues and users.");
     }
     function fail(required numeric status, required string message) {
         cfsetting(showdebugoutput=false);
@@ -54,7 +58,7 @@ component extends="framework.one" {
     function onError(exception,event) {
         var problem=arguments.exception;
         for (var depth=0;depth<10;depth++) {
-            if (structKeyExists(problem,"type") && findNoCase("Tracker.Forbidden",problem.type)) fail(403,"Only the Super Admin can manage users and categories.");
+            if (structKeyExists(problem,"type") && findNoCase("Tracker.Forbidden",problem.type)) fail(403,"Only the Super Admin can manage shared catalogues and users.");
             if (structKeyExists(problem,"type") && findNoCase("Tracker.NotFound",problem.type)) fail(404,"The requested record was not found.");
             if (!structKeyExists(problem,"cause")) break;
             problem=problem.cause;

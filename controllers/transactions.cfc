@@ -23,8 +23,9 @@ component {
     }
     function edit(rc) {
         rc.title="New transaction";
-        rc.categories=application.ledger.categories(rc.user.id);
-        rc.entry={id="",type="expense",date=dateFormat(now(),"yyyy-mm-dd"),description="",category=arrayFind(rc.categories,"Other") ? "Other" : (arrayLen(rc.categories) ? rc.categories[1] : ""),amount="",notes="",expenseGst="",claimablePercent="0"};
+        rc.categories=application.ledger.categoryOptions(rc.user.id);
+        rc.entry={id="",type="expense",date=dateFormat(now(),"yyyy-mm-dd"),description="",categoryId=arrayLen(rc.categories)?rc.categories[1].id:"",amount="",notes="",expenseGst="",claimablePercent="0"};
+        for(var category in rc.categories) if(category.name=="Other") rc.entry.categoryId=category.id;
         if (structKeyExists(url,"id") && isSimpleValue(url.id) && len(url.id)) {
             rc.entry=application.ledger.get(rc.user.id,url.id);
             rc.entry.amount=numberFormat(rc.entry.amountCents/100,"0.00");
@@ -36,14 +37,14 @@ component {
     function save(rc) {
         // Only form fields may influence mutations; URL fields never supply record data.
         var fields={};
-        for (var key in ["id","type","date","description","category","amount","notes","expenseGst","claimablePercent"]) fields[key]=structKeyExists(form,key) && isSimpleValue(form[key]) ? form[key] : "";
+        for (var key in ["id","type","date","description","categoryId","amount","notes","expenseGst","claimablePercent"]) fields[key]=structKeyExists(form,key) && isSimpleValue(form[key]) ? form[key] : "";
         try {
             application.ledger.save(rc.user.id,fields);
             session.notice="Transaction saved.";
             variables.fw.redirect("transactions.default");
         } catch (Tracker.Validation e) {
             rc.error=e.message; rc.title="Review transaction"; rc.entry=fields;
-            rc.categories=application.ledger.categories(rc.user.id);
+            rc.categories=application.ledger.categoryOptions(rc.user.id);
             variables.fw.setView("transactions.edit");
         }
     }

@@ -7,6 +7,7 @@ from cf_support import execute
 class BasTest(unittest.TestCase):
     def test_periods_and_gst(self):
         result=execute('''
+        function cat(required string name) { var q=queryExecute("SELECT id FROM bas_categories WHERE name=:name",{name={value=arguments.name,cfsqltype="cf_sql_varchar"}},{datasource="basDSN"});return q.id[1]; }
         checks=[];function check(value,label){if(!value)throw(type="Test.Assertion",message=label);arrayAppend(checks,label);}
         try{
             periods=new ledgerapp.model.Period();
@@ -28,11 +29,11 @@ class BasTest(unittest.TestCase):
             transaction{try{
                 admins=queryExecute("SELECT id FROM bas_users WHERE role='super_admin'",{},opts);admin=admins.id[1];
                 owner=ledger.createUser(admin,"BAS test",createUUID() & "@example.com","Reporting test 2468!","Reporting test 2468!");
-                income=ledger.save(owner.id,{type="income",date="2026-07-01",description="Start of Q1",category="Freelance",amount="1000.05"});
-                expense=ledger.save(owner.id,{type="expense",date="2026-09-30",description="End of Q1",category="Shopping",amount="100",expenseGst="10.01",claimablePercent="50"});
+                income=ledger.save(owner.id,{type="income",date="2026-07-01",description="Start of Q1",categoryId=cat("Freelance"),amount="1000.05"});
+                expense=ledger.save(owner.id,{type="expense",date="2026-09-30",description="End of Q1",categoryId=cat("Shopping"),amount="100",expenseGst="10.01",claimablePercent="50"});
                 check(expense.claimableBasisPoints==5000 && expense.gstCents==1001 && expense.claimableGstCents==501 && expense.gstReviewed,"Expense GST and half-up partial credit");
-                ledger.save(owner.id,{type="income",date="2026-10-01",description="Outside quarter",category="Freelance",amount="200"});
-                ledger.save(owner.id,{type="expense",date="2026-08-01",description="Needs review",category="Shopping",amount="20"});
+                ledger.save(owner.id,{type="income",date="2026-10-01",description="Outside quarter",categoryId=cat("Freelance"),amount="200"});
+                ledger.save(owner.id,{type="expense",date="2026-08-01",description="Needs review",categoryId=cat("Shopping"),amount="20"});
                 q=periods.resolve({period="quarterly",fy="2026",quarter="1"},now());
                 rows=ledger.records(owner=owner.id,startDate=q.startDate,endDate=q.endDate);
                 total=ledger.totals(rows);
@@ -40,11 +41,11 @@ class BasTest(unittest.TestCase):
                 check(total.income==100005 && total.expenses==12000 && total.gst==10001,"Income and expense totals");
                 check(total.gstPaid==1001 && total.claimableGst==501 && total.netGst==9500 && total.pendingGst==1,"GST paid, credits, net GST, review status");
                 check(ledger.get(owner.id,expense.id).claimableGstCents==501,"Expense credit persists");
-                denied=false;try{ledger.save(owner.id,{type="expense",date="2026-09-30",description="Invalid",category="Shopping",amount="10",expenseGst="1",claimablePercent="101"});}catch(Tracker.Validation e){denied=true;}
+                denied=false;try{ledger.save(owner.id,{type="expense",date="2026-09-30",description="Invalid",categoryId=cat("Shopping"),amount="10",expenseGst="1",claimablePercent="101"});}catch(Tracker.Validation e){denied=true;}
                 check(denied,"Percentage over 100 rejected");
-                denied=false;try{ledger.save(owner.id,{type="expense",date="2026-09-30",description="Invalid",category="Shopping",amount="10",expenseGst="-1",claimablePercent="50"});}catch(Tracker.Validation e){denied=true;}
+                denied=false;try{ledger.save(owner.id,{type="expense",date="2026-09-30",description="Invalid",categoryId=cat("Shopping"),amount="10",expenseGst="-1",claimablePercent="50"});}catch(Tracker.Validation e){denied=true;}
                 check(denied,"Negative expense GST rejected");
-                ledger.save(owner.id,{id=expense.id,type="income",date="2026-09-30",description="Changed to income",category="Freelance",amount="100"});
+                ledger.save(owner.id,{id=expense.id,type="income",date="2026-09-30",description="Changed to income",categoryId=cat("Freelance"),amount="100"});
                 changed=ledger.get(owner.id,expense.id);
                 check(changed.gstCents==1000 && changed.claimableGstCents==0 && changed.gstReviewed,"Changing type clears expense credits");
             }finally{transaction action="rollback";}}

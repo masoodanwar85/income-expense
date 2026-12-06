@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS bas_primary_income (
+ id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ user_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ employer VARCHAR(120) NOT NULL,
+ pay_date DATE NOT NULL,
+ period_start DATE NULL,
+ period_end DATE NULL,
+ gross_cents BIGINT NOT NULL,
+ tax_cents BIGINT NOT NULL DEFAULT 0,
+ deductions_cents BIGINT NOT NULL DEFAULT 0,
+ employer_super_cents BIGINT NOT NULL DEFAULT 0,
+ notes VARCHAR(1000) NOT NULL DEFAULT '',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ PRIMARY KEY(id),
+ KEY ix_bas_primary_owner_date(user_id,pay_date),
+ CONSTRAINT fk_bas_primary_owner FOREIGN KEY(user_id) REFERENCES bas_users(id) ON DELETE CASCADE,
+ CONSTRAINT ck_bas_primary_money CHECK(gross_cents>0 AND tax_cents>=0 AND deductions_cents>=0 AND employer_super_cents>=0 AND gross_cents>=tax_cents+deductions_cents),
+ CONSTRAINT ck_bas_primary_period CHECK((period_start IS NULL AND period_end IS NULL) OR (period_start IS NOT NULL AND period_end IS NOT NULL AND period_start<=period_end))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

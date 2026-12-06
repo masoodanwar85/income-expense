@@ -5,7 +5,7 @@ component {
         sessionRotate();
         session.user=arguments.user;
         session.csrf=lcase(replace(createUUID() & createUUID(),"-","","all"));
-        variables.fw.redirect("main.default");
+        variables.fw.redirect("workspace.default");
     }
     function login(rc) {
         rc.title="Sign in";

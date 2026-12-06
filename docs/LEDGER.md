@@ -39,11 +39,11 @@ HTTP tests now set up temporary users through a short-lived local service fixtur
 ## Categories
 Categories is a shared list managed only by the Super Admin. Ordinary users have no Categories navigation, management link or access to its list/edit/save/delete routes. They select from the shared list in transaction forms. Every service-level management operation checks the actor’s current database role.
 
-Names are trimmed, 1–40 characters, without control characters, and unique case-insensitively across the shared list. Renaming updates all linked transaction labels, reports and exports across users. Used categories cannot be deleted. Financial records remain private to their owner.
+Names are trimmed, 1–40 characters, without control characters, and unique case-insensitively across the shared list. Renaming updates the displayed label through category-ID joins in transaction lists, reports and exports. Used categories cannot be deleted. Financial records remain private to their owner.
 
 Migration 004 (already applied locally) combines existing per-user category names without deleting transactions. It retains the original table as `bas_categories_legacy_004`. The runtime uses only the new shared `bas_categories` table and no longer seeds categories for new users. Do not rerun migration 003 after this change. The fresh-install schema now uses shared categories.
 
-Category mutations and transaction saves acquire a shared catalog lock on the Super Admin user row. The foreign key from transaction category to category name cascades renames and restricts used-category deletion. Case-only renames explicitly update labels as well.
+Category mutations and transaction saves acquire a shared catalog lock on the Super Admin user row. Transactions now reference stable category IDs. Labels are joined on read, including case-only renames, and used-category deletion is restricted.
 
 `test_categories.py` verifies role restrictions, shared options for ordinary users, rename propagation and protected deletion inside a rollback. The HTTP regression suite checks direct management route denial and ordinary-user transaction selection.
 
@@ -57,3 +57,25 @@ Existing expenses are **unreviewed**, with no inferred credits or GST. The perio
 Net business amount is income minus expenses, both excluding GST. It is not an income-tax profit calculation or bank balance. Net GST is GST collected minus entered credits, with a negative value indicating a credit position. Both outputs are for accountant review. Reporting uses recorded transaction dates, not an invoice/accrual subsystem. For cash-basis reporting these dates must be the payment dates. Confirm accounting basis with the accountant before relying on reports for a return.
 
 `database/migrations/005_expense_gst.sql` has been applied locally. The fresh schema includes the same fields. The BAS summary CSV provides selected start/end dates, date basis, business totals, GST paid/collected/credits/net, unreviewed expense count and review status. Detail CSV adds explicit GST columns, exact claimable percentage and review status, preserving formula-injection protection.
+
+## Stable category IDs
+Migration `006_category_ids.sql` is applied locally. `bas_transactions.category_id` is required and references `bas_categories.id` through `fk_bas_transactions_category_id`, with `ON DELETE RESTRICT` and `ON UPDATE RESTRICT`. The old transaction `category` name column and its indexes were removed after mapping verification. The new indexes cover category ID and user/category ID.
+
+Transaction forms submit `categoryId`. The service validates it against the shared list, stores only the ID, and returns both `categoryId` and the joined current `category` label. Reports, transaction search and exports still display names. Renaming changes only the category row and does not update transaction history timestamps. Super Admin management restrictions and private financial ownership are unchanged.
+
+For another existing installation, use the guarded runner `python3 tests/tracker/migrate_category_ids.py` after applying earlier migrations, with the local ColdFusion server and basDSN available. It checks for unmapped names before backfill, verifies every ID matches before finalizing, then compares transaction count and amount/GST sums. It can resume after the nullable column was added. A completed migration is a no-op except verification. DDL is not transactional: run with application writes paused. If running the SQL manually, stop if its unmapped-count check is nonzero. The fresh-install schema already uses IDs.
+
+`python3 tests/tracker/test_category_ids.py` verifies the actual foreign-key metadata, absence of the old column, ID persistence, joined rename/search behavior, invalid-ID rejection, name-only submission rejection, and referenced-category deletion protection. Fixtures are rolled back.
+
+## Personal workspace modules
+Migrations 007–009 are applied locally, and `database/schema.sql` includes the new tables for fresh installations. Workspace preferences select visible modules and a default landing. Login and the root URL honor the default. Fresh users see Gig economy income, Primary income and Superannuation, with Gig initially selected. At least one module must stay visible and the default must be visible. Hiding a module preserves records and only customizes navigation; authenticated direct access remains available. Workspace/Profile and admin catalogues remain reachable.
+
+Primary income is a manual payslip register, separate from business income and GST. Employer/source, pay date and positive gross are required. Optional period dates must be provided together and in order. Tax withheld, deductions and employer super are nonnegative, with up to two decimals and at most 999,999,999.99 per amount. Net = gross − tax − deductions and cannot be negative. No tax rates are inferred. Employer super is a separate informational figure and does not automatically create super movements. Monthly/quarterly/Australian-FY totals and CSV use pay dates.
+
+Super Admin manages the shared fund directory, including optional postal address and contact fields. Users attach private labelled accounts to funds. Account, snapshot and movement access always checks the user, including when the requesting user is Super Admin. Snapshot/movement foreign keys also enforce ownership. Used funds/accounts cannot be deleted. Shared category usage counts include super movements, so category deletion also protects these references.
+
+Reported super balances are manual dated snapshots (one per account/date). A snapshot includes all movements through its date. The tracked estimate adds only movements strictly after the latest snapshot date; earlier and same-date entries are not added again. An account without a snapshot has no invented estimate. Summary totals exclude unvalued accounts and say how many accounts are valued. Balance dates vary by account. Snapshots/estimates are independent of the selected movement-report period and are labelled accordingly; estimates are not current market valuations.
+
+Movement types: employer/personal contributions, rollover in/out, withdrawal, fee, tax, investment gain/loss. Amounts are positive; type determines inflow/outflow. Categories are optional references to the Super Admin-managed shared catalogue. No bank, employer or fund integrations, automatic employer postings, tax calculations or market forecasts are included. All values use the same user-entered currency units without conversion.
+
+Verification commands: `python3 tests/tracker/test_primary.py`, `python3 tests/tracker/test_superannuation.py`, `python3 tests/tracker/test_workspace.py`, or the entire suite with `python3 -m unittest discover -s tests/tracker -p 'test_*.py' -v`. Service fixtures roll back; HTTP fixtures remove their fictional records. The optional admin-login test still requires environment-provided credentials.

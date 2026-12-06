@@ -27,7 +27,7 @@ class CategoryTest(unittest.TestCase):
             check(denied,"Ordinary user cannot delete categories");
             denied=false;try{ledger.saveCategory(admin,lcase(name));}catch(Tracker.Validation e){denied=true;}
             check(denied,"Shared category names are unique case-insensitively");
-            tx=ledger.save(user.id,{type="expense",date="2026-12-05",description="Shared expense",category=name,amount="25.50"});
+            tx=ledger.save(user.id,{type="expense",date="2026-12-05",description="Shared expense",categoryId=item.id,amount="25.50"});
             check(ledger.getCategory(admin,item.id).usageCount==1,"Usage includes ordinary user transactions");
             renamed=name & " new";ledger.saveCategory(admin,renamed,item.id);
             check(ledger.get(user.id,tx.id).category==renamed,"Admin rename updates ordinary user transactions");

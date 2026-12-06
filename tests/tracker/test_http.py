@@ -1,6 +1,7 @@
 """Black-box checks against a running ColdFusion instance; creates fictional accounts."""
 from cf_support import execute
 import json
+from html import unescape
 import http.cookiejar, os, re, time, unittest, urllib.request, urllib.parse, urllib.error
 
 BASE = os.environ.get('TRACKER_URL', 'http://localhost:8500/bas/index.cfm')
@@ -24,6 +25,13 @@ class Client:
         assert match, f'CSRF field absent: status {status}, {html[:150]}'
         return match.group(1)
     def post(self, action, **fields):
+        if action == 'transactions.save' and 'category' in fields:
+            selected_name = fields.pop('category')
+            status, html = self.request('transactions.edit')
+            select = re.search(r'<select id="category"[^>]*>(.*?)</select>', html, re.S)
+            assert status == 200 and select, 'Transaction category selector is unavailable'
+            options = {unescape(label): unescape(value) for value,label in re.findall(r'<option value="([^"]*)"[^>]*>(.*?)</option>', select.group(1), re.S)}
+            fields['categoryId'] = options[selected_name]
         fields['csrf'] = self.token()
         return self.request(action, fields)
 

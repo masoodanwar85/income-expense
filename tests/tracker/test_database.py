@@ -23,6 +23,7 @@ class DatabaseTest(unittest.TestCase):
             }''')
             (folder / 'check.cfm').write_text('''<cfscript>
             cfcontent(type="application/json",reset=true);
+            function cat(required string name) { var q=queryExecute("SELECT id FROM bas_categories WHERE name=:name",{name={value=arguments.name,cfsqltype="cf_sql_varchar"}},{datasource="basDSN"});return q.id[1]; }
             checks=[];
             function check(condition,label) {
                 if (!condition) throw(type="Test.Assertion",message=label);
@@ -59,7 +60,7 @@ class DatabaseTest(unittest.TestCase):
                         try { ledger.authenticate(email,"Database test 2468!"); } catch(Tracker.Validation e) { denied=true; }
                         check(denied,"Old password stops working");
                         check(ledger.authenticate(email,"Changed password 2468!").id==owner.id,"New password works");
-                        fields={type="income",date="2026-12-04",description="Literal 100%_ and O'Neil",category="Freelance",amount="999999999.99",notes="Database check"};
+                        fields={type="income",date="2026-12-04",description="Literal 100%_ and O'Neil",categoryId=cat("Freelance"),amount="999999999.99",notes="Database check"};
                         item=ledger.save(owner.id,fields);
                         stored=queryExecute("SELECT amount_cents,gst_cents FROM bas_transactions WHERE id=:id",{id={value=item.id,cfsqltype="cf_sql_varchar"}},opts);
                         check(stored.recordCount==1 && stored.amount_cents[1]==99999999999 && stored.gst_cents[1]==10000000000,"BIGINT cents and GST persist exactly");
